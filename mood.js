@@ -1,63 +1,93 @@
-const bing_api_endpoint = "https://api.bing.microsoft.com/v7.0/images/search";
-const bing_api_key = "fake" //BING_API_KEY
 function runSearch() {
 
   // TODO: Clear the results pane before you run a new search
   openResultsPane();
 
+  // ---- clear previous results (images + suggestions) ----
+  const resultsContainer = document.getElementById("resultsImageContainer");
+  resultsContainer.replaceChildren();
+  const suggestionsUL = document.querySelector(".suggestions ul");
+  suggestionsUL.replaceChildren();
+
   // TODO: Delete this line
-  addFakeResults();
+  // addFakeResults();   // <-- delete this line
 
   // TODO: Build your queries, following the documentation for your chosen endpoints
+  const query = document.querySelector(".search input").value.trim();
+  if (!query) return false;
+
   let request = new XMLHttpRequest();
 
   // TODO: Construct the request object and add appropriate event listeners to
-  // handle responses. 
-  //   - You'll want to specify that you want json as your response type
-  //   - Look for your data in event.target.response
-  //   - When you get your responses, add elements to the DOM in #resultsImageContainer to
-  //     display them to the user
-  //   - HINT: Add event listeners to them *after* you add them to the DOM
+  // handle responses.
+  const url = `${bing_api_endpoint}?q=${encodeURIComponent(query)}&count=18&safeSearch=Moderate`;
+  request.open("GET", url);
+  request.responseType = "json";
+  request.setRequestHeader("Ocp-Apim-Subscription-Key", bing_api_key);
+
+  request.addEventListener("load", (event) => {
+    const data = event.target.response;
+
+    // render images into #resultsImageContainer
+    const imgs = (data && data.value) ? data.value : [];
+    imgs.forEach((imgObj) => {
+      const wrapper = document.createElement("div");
+      wrapper.classList.add("resultImage");
+
+      const img = document.createElement("img");
+      img.src = imgObj.thumbnailUrl;
+      img.alt = imgObj.name || "";
+
+      wrapper.appendChild(img);
+      resultsContainer.appendChild(wrapper);
+
+      // clicking result image adds it to the mood board
+      wrapper.addEventListener("click", () => {
+        const board = document.getElementById("board");
+        const saved = document.createElement("div");
+        saved.classList.add("savedImage");
+
+        const savedImg = document.createElement("img");
+        savedImg.src = imgObj.contentUrl || imgObj.thumbnailUrl;
+        savedImg.alt = imgObj.name || "";
+
+        saved.appendChild(savedImg);
+        board.appendChild(saved);
+      });
+    });
+
+    // ---- second XHR: suggested searches ----
+    const suggestReq = new XMLHttpRequest();
+    const suggestUrl = `https://api.bing.microsoft.com/v7.0/suggestions?q=${encodeURIComponent(query)}`;
+    suggestReq.open("GET", suggestUrl);
+    suggestReq.responseType = "json";
+    suggestReq.setRequestHeader("Ocp-Apim-Subscription-Key", bing_api_key);
+
+    suggestReq.addEventListener("load", (e2) => {
+      const sdata = e2.target.response;
+      const suggestions =
+        sdata?.suggestionGroups?.[0]?.searchSuggestions?.map(s => s.displayText) || [];
+
+      // render related concepts into .suggestions ul
+      suggestions.slice(0, 7).forEach((text) => {
+        const li = document.createElement("li");
+        li.textContent = text;
+        suggestionsUL.appendChild(li);
+
+        // clicking related concept runs a new search
+        li.addEventListener("click", () => {
+          document.querySelector(".search input").value = text;
+          runSearch();
+        });
+      });
+    });
+
+    // TODO: Depending on what API(s) you use, you may need to send a second request to get suggested searches
+    suggestReq.send();
+  });
 
   // TODO: Send the request
+  request.send();
 
-  // TODO: Depending on what API(s) you use, you may need to send a second request to get suggested searches
-
-  return false;  // Keep this; it keeps the browser from sending the event
-                  // further up the DOM chain. Here, we don't want to trigger
-                  // the default form submission behavior.
+  return false;
 }
-function openResultsPane() {
-  // This will make the results pane visible.
-  document.querySelector("#resultsExpander").classList.add("open");
-}
-function closeResultsPane() {
-  // This will make the results pane hidden again.
-  document.querySelector("#resultsExpander").classList.remove("open");
-}
-
-// You can leave this function in place, just remove the call to it above when you implement adding your *real* results.
-function addFakeResults() {
-  const c = document.getElementById("resultsImageContainer");
-  c.replaceChildren();
-  window.setTimeout(()=> {
-    const fakeResults = [...document.getElementById("fakeResults").children];
-    fakeResults.forEach((r) => {
-      const newResult = r.cloneNode(true);
-      newResult.addEventListener("click", ()=>{alert("Implement me!")});
-      c.appendChild(newResult);
-    })
-  }, 500);
-}
-
-// This will make clicking the search button or hitting enter from the search bar run a search
-document.querySelector("#runSearchButton").addEventListener("click", runSearch);
-document.querySelector(".search input").addEventListener("keypress", (e) => {
-  if (e.key == "Enter") {runSearch()}
-});
-
-// This will make clicking the results close button or hitting escape close the results pane
-document.querySelector("#closeResultsButton").addEventListener("click", closeResultsPane);
-document.querySelector("body").addEventListener("keydown", (e) => {
-  if(e.key == "Escape") {closeResultsPane()}
-});
